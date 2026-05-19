@@ -260,7 +260,7 @@ export default function App() {
       </div>
 
       {/* Panel inferior */}
-      <div style={{ padding: 16 }}>
+      <div style={{ padding: 16, paddingBottom: selectedDest ? 140 : 16 }}>
 
         {/* Selección de destino */}
         {status === 'selecting' && (
@@ -327,19 +327,43 @@ export default function App() {
             </div>
 
             {selectedDest && (
+            <div style={{
+              position: 'fixed',
+              bottom: 0, left: 0, right: 0,
+              padding: '12px 16px 28px',
+              background: 'white',
+              borderTop: '1px solid #eee',
+              boxShadow: '0 -4px 20px rgba(0,0,0,0.08)',
+            }}>
+              <div style={{
+                display: 'flex', justifyContent: 'space-between',
+                alignItems: 'center', marginBottom: 10,
+              }}>
+                <div>
+                  <div style={{ fontSize: 12, color: '#888' }}>Destino seleccionado</div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{selectedDest.name}</div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ fontWeight: 700, fontSize: 18, color: '#1A1A2E' }}>
+                    ${selectedDest.price.toLocaleString('es-CO')}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#888' }}>{selectedDest.time} min</div>
+                </div>
+              </div>
               <button
                 onClick={handleRequestTrip}
                 style={{
-                  width: '100%', marginTop: 16,
+                  width: '100%',
                   background: '#1A1A2E', color: 'white',
                   border: 'none', borderRadius: 14,
                   padding: 16, fontSize: 15,
                   fontWeight: 700, cursor: 'pointer',
                 }}
               >
-                Solicitar viaje a {selectedDest.name} →
+                Solicitar viaje →
               </button>
-            )}
+            </div>
+          )}
           </>
         )}
 
