@@ -51,7 +51,14 @@ export default function App() {
   async function handleRequestTrip() {
     if (!selectedDest) return;
 
-    const confirmed = await SuperAppSDK.ui.showConfirm(
+    // Esperar a que el SDK esté disponible
+    let attempts = 0;
+    while (!(window as any).SuperApp && attempts < 10) {
+      await new Promise(r => setTimeout(r, 200));
+      attempts++;
+    }
+
+    const confirmed = await (window as any).SuperApp.ui.showConfirm(
       '¿Confirmar viaje?',
       `${selectedDest.name}\nPrecio estimado: $${selectedDest.price.toLocaleString('es-CO')}`
     );
@@ -61,7 +68,6 @@ export default function App() {
     setStatus('searching');
     setProgress(0);
 
-    // Simular búsqueda de conductor
     let p = 0;
     timerRef.current = setInterval(() => {
       p += 10;
@@ -71,33 +77,33 @@ export default function App() {
         const randomDriver = MOCK_DRIVERS[Math.floor(Math.random() * MOCK_DRIVERS.length)];
         setDriver(randomDriver);
         setStatus('found');
-        SuperAppSDK.ui.showToast(`¡${randomDriver.name} está en camino!`);
+        (window as any).SuperApp.ui.showToast(`¡${randomDriver.name} está en camino!`);
       }
     }, 300);
   }
 
   async function handleStartTrip() {
     setStatus('traveling');
-    // Simular viaje
     timerRef.current = setTimeout(async () => {
       setStatus('arrived');
-      await SuperAppSDK.ui.showToast('¡Llegaste a tu destino!');
+      await (window as any).SuperApp?.ui?.showToast('¡Llegaste a tu destino!');
     }, 4000);
   }
 
   async function handlePayTrip() {
     if (!selectedDest || !driver) return;
-    const result = await SuperAppSDK.payments.charge(
+
+    const result = await (window as any).SuperApp.payments.charge(
       selectedDest.price,
       'COP',
       `Viaje a ${selectedDest.name} con ${driver.name}`
     );
+
     if (result.success) {
-      await SuperAppSDK.ui.showAlert(
+      await (window as any).SuperApp.ui.showAlert(
         '¡Pago exitoso!',
         `Viaje completado\nTransacción: ${result.transaction_id}`
       );
-      // Reset
       setStatus('selecting');
       setSelectedDest(null);
       setDriver(null);
