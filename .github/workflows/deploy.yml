@@ -1,0 +1,50 @@
+name: Deploy Mini-App Viajes
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build
+      - name: Corregir index.html
+        run: |
+          cat > dist/index.html << 'EOF'
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <title>SuperViajes</title>
+            </head>
+            <body>
+              <div id="root"></div>
+              <script src="./bundle.js"></script>
+            </body>
+          </html>
+          EOF
+      - name: Instalar Wrangler
+        run: npm install -g wrangler
+      - name: Subir a Cloudflare R2
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          wrangler r2 object put superapp-bundles/miniapp-viajes/index.html \
+            --file dist/index.html --content-type "text/html" --remote
+          wrangler r2 object put superapp-bundles/miniapp-viajes/bundle.js \
+            --file dist/bundle.js --content-type "application/javascript" --remote
+      - name: Registrar en registry
+        run: |
+          curl -X PUT ${{ secrets.API_URL }}/registry/com.superapp.viajes \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${{ secrets.ADMIN_TOKEN }}" \
+            -d "{\"bundle_url\": \"https://pub-c13c03b06eb04ba584a460bb1e118eb5.r2.dev/miniapp-viajes/index.html\", \"version\": \"${{ github.sha }}\"}"
