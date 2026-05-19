@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import SuperAppSDK from './lib/superapp';
-import { User, Location, Driver, TripStatus } from './lib/types';
+import type { User, Location, Driver, TripStatus } from './lib/types';
 
 const DESTINATIONS = [
   { name: 'Centro Comercial Andino', address: 'Cl. 82 #11-37, Bogotá', price: 12000, time: 8 },
