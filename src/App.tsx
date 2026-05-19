@@ -27,18 +27,18 @@ export default function App() {
   const timerRef = useRef<any>(null);
 
   useEffect(() => {
-    SuperAppSDK.auth.getUser().then(setUser);
-    
-    // Esperar a que el SDK esté disponible antes de pedir GPS
     const waitForSDK = async () => {
       let attempts = 0;
-      while (!(window as any).SuperApp && attempts < 20) {
+      while (!(window as any).SuperApp?.getOpenUserInfo && attempts < 20) {
         await new Promise(r => setTimeout(r, 300));
         attempts++;
       }
+      (window as any).SuperApp.getOpenUserInfo({
+        success: (res: any) => setUser(res),
+        fail: () => {},
+      });
       getLocation();
     };
-    
     waitForSDK();
     return () => clearTimeout(timerRef.current);
   }, []);
@@ -46,18 +46,26 @@ export default function App() {
   async function getLocation() {
     setStatus('locating');
     try {
-      const loc = await Promise.race([
-        (window as any).SuperApp.location.get(),
-        new Promise(resolve =>
-          setTimeout(() => resolve({ lat: 4.7110, lng: -74.0721, city: 'Bogotá' }), 5000)
-        )
-      ]) as any;
-
-      setLocation(
-        loc.lat
-          ? { lat: loc.lat, lng: loc.lng, city: loc.city ?? 'Mi ubicación' }
-          : { lat: 4.7110, lng: -74.0721, city: 'Bogotá' }
-      );
+      await new Promise<void>((resolve) => {
+        const timeout = setTimeout(resolve, 5000);
+        (window as any).SuperApp.getLocation({
+          type: 'wgs84',
+          success: (res: any) => {
+            clearTimeout(timeout);
+            setLocation(
+              res.lat
+                ? { lat: res.lat, lng: res.lng, city: res.city ?? 'Mi ubicación' }
+                : { lat: 4.7110, lng: -74.0721, city: 'Bogotá' }
+            );
+            resolve();
+          },
+          fail: () => {
+            clearTimeout(timeout);
+            setLocation({ lat: 4.7110, lng: -74.0721, city: 'Bogotá' });
+            resolve();
+          },
+        });
+      });
     } catch {
       setLocation({ lat: 4.7110, lng: -74.0721, city: 'Bogotá' });
     } finally {
@@ -72,63 +80,73 @@ export default function App() {
   async function handleRequestTrip() {
     if (!selectedDest) return;
 
-    // Esperar a que el SDK esté disponible
-    let attempts = 0;
-    while (!(window as any).SuperApp && attempts < 10) {
-      await new Promise(r => setTimeout(r, 200));
-      attempts++;
-    }
-
-    const confirmed = await (window as any).SuperApp.ui.showConfirm(
-      '¿Confirmar viaje?',
-      `${selectedDest.name}\nPrecio estimado: $${selectedDest.price.toLocaleString('es-CO')}`
-    );
-
-    if (!confirmed.confirmed) return;
-
-    setStatus('searching');
-    setProgress(0);
-
-    let p = 0;
-    timerRef.current = setInterval(() => {
-      p += 10;
-      setProgress(p);
-      if (p >= 100) {
-        clearInterval(timerRef.current);
-        const randomDriver = MOCK_DRIVERS[Math.floor(Math.random() * MOCK_DRIVERS.length)];
-        setDriver(randomDriver);
-        setStatus('found');
-        (window as any).SuperApp.ui.showToast(`¡${randomDriver.name} está en camino!`);
-      }
-    }, 300);
+    (window as any).SuperApp.confirm({
+      title: '¿Confirmar viaje?',
+      content: `${selectedDest.name}\nPrecio estimado: $${selectedDest.price.toLocaleString('es-CO')}`,
+      confirmButtonText: 'Confirmar',
+      cancelButtonText: 'Cancelar',
+      success: (res: any) => {
+        if (!res.confirmed) return;
+        setStatus('searching');
+        setProgress(0);
+        let p = 0;
+        timerRef.current = setInterval(() => {
+          p += 10;
+          setProgress(p);
+          if (p >= 100) {
+            clearInterval(timerRef.current);
+            const randomDriver = MOCK_DRIVERS[Math.floor(Math.random() * MOCK_DRIVERS.length)];
+            setDriver(randomDriver);
+            setStatus('found');
+            (window as any).SuperApp.showToast({
+              content: `¡${randomDriver.name} está en camino!`,
+              type: 'success',
+              duration: 3000,
+            });
+          }
+        }, 300);
+      },
+      fail: () => {},
+    });
   }
 
   async function handleStartTrip() {
     setStatus('traveling');
-    timerRef.current = setTimeout(async () => {
+    timerRef.current = setTimeout(() => {
       setStatus('arrived');
-      await (window as any).SuperApp?.ui?.showToast('¡Llegaste a tu destino!');
+      (window as any).SuperApp.showToast({
+        content: '¡Llegaste a tu destino!',
+        type: 'success',
+        duration: 3000,
+      });
     }, 4000);
   }
 
   async function handlePayTrip() {
     if (!selectedDest || !driver) return;
 
-    const result = await (window as any).SuperApp.payments.charge(
-      selectedDest.price,
-      'COP',
-      `Viaje a ${selectedDest.name} con ${driver.name}`
-    );
-
-    if (result.success) {
-      await (window as any).SuperApp.ui.showAlert(
-        '¡Pago exitoso!',
-        `Viaje completado\nTransacción: ${result.transaction_id}`
-      );
-      setStatus('selecting');
-      setSelectedDest(null);
-      setDriver(null);
-    }
+    (window as any).SuperApp.tradePay({
+      amount: selectedDest.price,
+      currency: 'COP',
+      description: `Viaje a ${selectedDest.name} con ${driver.name}`,
+      orderId: `viaje_${Date.now()}`,
+      success: (res: any) => {
+        (window as any).SuperApp.alert({
+          title: '¡Pago exitoso!',
+          content: `Viaje completado\nTransacción: ${res.transaction_id}`,
+          buttonText: 'Cerrar',
+        });
+        setStatus('selecting');
+        setSelectedDest(null);
+        setDriver(null);
+      },
+      fail: (err: any) => {
+        (window as any).SuperApp.showToast({
+          content: err.errorMessage || 'Pago cancelado',
+          type: 'fail',
+        });
+      },
+    });
   }
 
   const filteredDests = DESTINATIONS.filter(d =>
