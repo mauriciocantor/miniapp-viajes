@@ -28,18 +28,39 @@ export default function App() {
 
   useEffect(() => {
     SuperAppSDK.auth.getUser().then(setUser);
-    getLocation();
+    
+    // Esperar a que el SDK esté disponible antes de pedir GPS
+    const waitForSDK = async () => {
+      let attempts = 0;
+      while (!(window as any).SuperApp && attempts < 20) {
+        await new Promise(r => setTimeout(r, 300));
+        attempts++;
+      }
+      getLocation();
+    };
+    
+    waitForSDK();
     return () => clearTimeout(timerRef.current);
   }, []);
 
   async function getLocation() {
     setStatus('locating');
-    const loc = await SuperAppSDK.location.get();
-    if (!loc.error) {
-      setLocation(loc);
-      setStatus('selecting');
-    } else {
+    try {
+      const loc = await Promise.race([
+        (window as any).SuperApp.location.get(),
+        new Promise(resolve =>
+          setTimeout(() => resolve({ lat: 4.7110, lng: -74.0721, city: 'Bogotá' }), 5000)
+        )
+      ]) as any;
+
+      setLocation(
+        loc.lat
+          ? { lat: loc.lat, lng: loc.lng, city: loc.city ?? 'Mi ubicación' }
+          : { lat: 4.7110, lng: -74.0721, city: 'Bogotá' }
+      );
+    } catch {
       setLocation({ lat: 4.7110, lng: -74.0721, city: 'Bogotá' });
+    } finally {
       setStatus('selecting');
     }
   }
