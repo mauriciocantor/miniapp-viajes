@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import SuperAppSDK from './lib/superapp';
 import type { User, Location, Driver, TripStatus } from './lib/types';
 
 const DESTINATIONS = [
